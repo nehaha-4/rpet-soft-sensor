@@ -6,6 +6,7 @@ some sensor columns. Nothing here is specific to the simulator.
 import base64
 import html
 import io
+from pathlib import Path
 
 import matplotlib
 
@@ -14,6 +15,12 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Image, ListFlowable, ListItem, Paragraph, SimpleDocTemplate, Table
 from sklearn.linear_model import RidgeCV
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -259,11 +266,15 @@ def _thin(s, most=3000):
     return s.iloc[::max(1, len(s) // most)]
 
 
-def _svg(fig):
-    buf = io.BytesIO()
-    fig.savefig(buf, format="svg", bbox_inches="tight")
+def _picture(fig):
+    """The same chart twice: SVG for the web page, PNG for the PDF."""
+    out = {}
+    for kind in ("svg", "png"):
+        buf = io.BytesIO()
+        fig.savefig(buf, format=kind, bbox_inches="tight", dpi=170)
+        out[kind] = buf.getvalue()
     plt.close(fig)
-    return "data:image/svg+xml;base64," + base64.b64encode(buf.getvalue()).decode()
+    return out
 
 
 def _axes(height):
@@ -302,7 +313,7 @@ def _quality_chart(r):
                     va="bottom", fontsize=9, color=RED, fontweight="bold")
     ax.set_ylabel(nice(q).replace("$", r"\$"))
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, frameon=False, fontsize=9)
-    return _svg(fig), sorted(big, key=lambda e: e["start"])
+    return _picture(fig), sorted(big, key=lambda e: e["start"])
 
 
 def _sensor_chart(r, name, start=None, end=None):
@@ -320,7 +331,7 @@ def _sensor_chart(r, name, start=None, end=None):
     if start is not None:
         ax.axvspan(start, end, color=RED, alpha=0.12, lw=0)
     ax.set_ylabel(nice(name).replace("$", r"\$"), fontsize=9)
-    return _svg(fig)
+    return _picture(fig)
 
 
 CSS = """
@@ -331,11 +342,11 @@ border-radius:8px}img{width:100%;height:auto}li{margin:4px 0}@media print{h3,img
 """
 
 
-def _reason_html(x):
+def _reason_text(x):
     e = html.escape
     way = "higher" if x["up"] else "lower"
     text = f"<b>{e(nice(x['sensor']))}</b> was {way} than usual: {num(x['value'])}, usually about {num(x['usual'])}."
-    return f"<li>{text}{' ' + e(x['hint']) if x['hint'] else ''}</li>"
+    return text + (" " + e(x["hint"]) if x["hint"] else "")
 
 
 def headline(r):
@@ -350,67 +361,174 @@ def headline(r):
             f"in {n} separate {'group' if r['batches'] else 'period'}{'' if n == 1 else 's'}.")
 
 
-def render(r, title="Plant data report", source=""):
+def build(r, title="Plant data report", source=""):
+    """The report as a list of (kind, content) blocks. Text is already escaped; only <b> is used.
+
+    The web page and the PDF are both made from this list, so they always say the same thing.
+    """
     e, d = html.escape, r["data"]
     chart, big = _quality_chart(r)
     word = "group" if r["batches"] else "period"
-    out = [f"<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-           f"<title>{e(title)}</title><style>{CSS}</style><h1>{e(title)}</h1>",
-           f"<p class=muted>{e(source)} {len(d):,} rows, {e(span(d.index[0], d.index[-1]))}. "
-           f"{len(r['sensors'])} sensors.</p>",
-           f"<div class=key><h2 style='margin-top:0'>In short</h2><p>{e(headline(r))}</p>"]
+    key = [e(headline(r))]
     if big:
         w = max(big, key=lambda x: x["by"])
         first = f" The strongest link was with <b>{e(nice(w['reasons'][0]['sensor']))}</b>." if w["reasons"] else ""
-        out.append(f"<p>The worst {word} was {e(span(w['start'], w['end']))}, when it reached {num(w['worst'])}.{first}</p>")
+        key.append(f"The worst {word} was {e(span(w['start'], w['end']))}, when it reached {num(w['worst'])}.{first}")
     if r["moves"]:
         names = list(dict.fromkeys(nice(m["sensor"]) for m in r["moves"]))
-        out.append(f"<p>Sensors that behaved unusually: {e(', '.join(names))}.</p>")
-    out.append("</div>")
-    out.append(f"<h2>{'Quality of each batch' if r['batches'] else 'Quality over time'}</h2><img alt='Quality results' src='{chart}'>")
+        key.append(f"Sensors that behaved unusually: {e(', '.join(names))}.")
     shaded = "outside the limits" if r["limits_given"] else "outside the usual range"
-    out.append(f"<p class=muted>Red shading marks results {shaded}. The numbers match the {word}s below.</p>")
+    out = [("h1", e(title)),
+           ("small", f"{e(source)} {len(d):,} rows, {e(span(d.index[0], d.index[-1]))}. {len(r['sensors'])} sensors."),
+           ("key", key),
+           ("h2", "Quality of each batch" if r["batches"] else "Quality over time"), ("chart", chart),
+           ("small", f"Red shading marks results {shaded}. The numbers match the {word}s below.")]
     m = r["model"]
-    if m:
-        out.append(f"<p>The blue line is an estimate of quality made only from the sensors. To check it, the computer learned from "
-                   f"the first 70% of results and was tested on the last {m['tested']:,}. Its typical error was {num(m['error'])}. "
-                   f"Always guessing the average would give {num(m['plain'])}.</p>")
-    else:
-        out.append(f"<p>{e(r['why_no_model'])}</p>")
+    out.append(("p", f"The blue line is an estimate of quality made only from the sensors. To check it, the computer learned "
+                     f"from the first 70% of results and was tested on the last {m['tested']:,}. Its typical error was "
+                     f"{num(m['error'])}. Always guessing the average would give {num(m['plain'])}."
+                if m else e(r["why_no_model"])))
     if big:
-        out.append("<h2>What happened</h2>")
+        out.append(("h2", "What happened"))
         if len(r["events"]) > len(big):
-            out.append(f"<p class=muted>The {len(big)} largest of {len(r['events'])} {word}s, in order.</p>")
+            out.append(("small", f"The {len(big)} largest of {len(r['events'])} {word}s, in order."))
         for k, ev in enumerate(big, 1):
             side = "low" if ev["below"] else "high"
-            out.append(f"<h3>{k}. {e(span(ev['start'], ev['end']))}</h3><p>Quality went too {side}. It reached {num(ev['worst'])}, "
-                       f"{num(ev['by'])} past the limit, over {ev['results']:,} {'result' if ev['results'] == 1 else 'results'}.</p>")
+            out += [("h3", f"{k}. {e(span(ev['start'], ev['end']))}"),
+                    ("p", f"Quality went too {side}. It reached {num(ev['worst'])}, {num(ev['by'])} past the limit, over "
+                          f"{ev['results']:,} {'result' if ev['results'] == 1 else 'results'}.")]
             if ev["reasons"]:
-                out.append(f"<p>What was different at the time:</p><ul>{''.join(map(_reason_html, ev['reasons']))}</ul>"
-                           f"<img alt='{e(nice(ev['reasons'][0]['sensor']))} over time' "
-                           f"src='{_sensor_chart(r, ev['reasons'][0]['sensor'], ev['start'], ev['end'])}'>")
+                out += [("lead", "What was different at the time:"), ("list", [_reason_text(x) for x in ev["reasons"]]),
+                        ("chart", _sensor_chart(r, ev["reasons"][0]["sensor"], ev["start"], ev["end"]))]
             else:
-                out.append("<p>No sensor in this file clearly explains it. The cause may be something that was not measured, "
-                           "such as the raw material.</p>")
+                out.append(("p", "No sensor in this file clearly explains it. The cause may be something that was not "
+                                 "measured, such as the raw material."))
     if r["batches"]:
-        out.append("<p class=muted>Each row is a separate batch, so sensors were not checked for drifting over time.</p>")
+        out.append(("small", "Each row is a separate batch, so sensors were not checked for drifting over time."))
     else:
-        out.append("<h2>Sensors that behaved unusually</h2>")
-    if r["moves"]:
-        if r["moves_found"] > len(r["moves"]):
-            out.append(f"<p class=muted>The {len(r['moves'])} clearest of {r['moves_found']}.</p>")
-        for x in r["moves"]:
-            if x["kind"] == "stuck":
-                text = f"The reading stayed at exactly {num(x['value'])}. The sensor or its connection may have failed."
-            else:
-                text = f"It went {'up' if x['up'] else 'down'} to {num(x['value'])} from about {num(x['usual'])}. {x['hint'] or ''}"
-            out.append(f"<h3>{e(nice(x['sensor']))}, {e(span(x['start'], x['end']))}</h3><p>{e(text)}</p>"
-                       f"<img alt='{e(nice(x['sensor']))} over time' src='{_sensor_chart(r, x['sensor'], x['start'], x['end'])}'>")
-    elif not r["batches"]:
-        out.append("<p>None. Every sensor stayed close to its own recent level.</p>")
-    out.append("<h2>Problems in the data</h2>")
-    out.append(f"<ul>{''.join(f'<li>{e(n)}</li>' for n in r['notes'])}</ul>" if r["notes"] else "<p>None found.</p>")
-    out.append("<h2>How far to trust this</h2><p>The report shows what changed at the same time as quality. "
-               "Two things changing together does not prove that one caused the other. Someone who knows the line should confirm "
-               "a cause before acting on it.</p></html>")
-    return "".join(out)
+        out.append(("h2", "Sensors that behaved unusually"))
+        if not r["moves"]:
+            out.append(("p", "None. Every sensor stayed close to its own recent level."))
+        elif r["moves_found"] > len(r["moves"]):
+            out.append(("small", f"The {len(r['moves'])} clearest of {r['moves_found']}."))
+    for x in r["moves"]:
+        if x["kind"] == "stuck":
+            text = f"The reading stayed at exactly {num(x['value'])}. The sensor or its connection may have failed."
+        else:
+            text = f"It went {'up' if x['up'] else 'down'} to {num(x['value'])} from about {num(x['usual'])}. {x['hint'] or ''}"
+        out += [("h3", f"{e(nice(x['sensor']))}, {e(span(x['start'], x['end']))}"), ("p", e(text)),
+                ("chart", _sensor_chart(r, x["sensor"], x["start"], x["end"]))]
+    out += [("h2", "Problems in the data"),
+            ("list", [e(n) for n in r["notes"]]) if r["notes"] else ("p", "None found."),
+            ("h2", "How far to trust this"),
+            ("p", "The report shows what changed at the same time as quality. Two things changing together does not prove that "
+                  "one caused the other. Someone who knows the line should confirm a cause before acting on it.")]
+    return out
+
+
+def to_html(blocks):
+    def one(kind, c):
+        if kind == "chart":
+            return f"<img alt='Chart' src='data:image/svg+xml;base64,{base64.b64encode(c['svg']).decode()}'>"
+        if kind == "key":
+            return "<div class=key><h2 style='margin-top:0'>In short</h2>" + "".join(f"<p>{t}</p>" for t in c) + "</div>"
+        if kind == "list":
+            return "<ul>" + "".join(f"<li>{t}</li>" for t in c) + "</ul>"
+        if kind == "lead":
+            return f"<p>{c}</p>"
+        if kind == "small":
+            return f"<p class=muted>{c}</p>"
+        return f"<{kind}>{c}</{kind}>"
+    title = next(c for k, c in blocks if k == "h1")
+    return ("<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+            f"<title>{title}</title><style>{CSS}</style>" + "".join(one(*b) for b in blocks) + "</html>")
+
+
+def to_pdf(blocks):
+    fonts = Path(matplotlib.get_data_path()) / "fonts" / "ttf"      # covers accents and symbols
+    pdfmetrics.registerFont(TTFont("Body", fonts / "DejaVuSans.ttf"))
+    pdfmetrics.registerFont(TTFont("Body-Bold", fonts / "DejaVuSans-Bold.ttf"))
+    pdfmetrics.registerFontFamily("Body", normal="Body", bold="Body-Bold", italic="Body", boldItalic="Body-Bold")
+
+    def style(size, bold=False, before=0, after=5, color="#1d1d1d", **k):
+        return ParagraphStyle(str(size), fontName="Body-Bold" if bold else "Body", fontSize=size, leading=size * 1.45,
+                              spaceBefore=before, spaceAfter=after, textColor=color, splitLongWords=1, **k)
+    styles = {"h1": style(20, True, after=4), "h2": style(13.5, True, 14), "h3": style(10.5, True, 9, 3, keepWithNext=1),
+              "p": style(9.2), "small": style(8, color="#666666")}
+    styles["lead"] = ParagraphStyle("lead", parent=styles["p"], keepWithNext=1)
+    styles["h2"].keepWithNext = 1
+    width = A4[0] - 40 * mm
+
+    def one(kind, c):
+        if kind == "chart":
+            image = Image(io.BytesIO(c["png"]))
+            image.drawHeight, image.drawWidth = image.imageHeight * width / image.imageWidth, width
+            return image
+        if kind == "list":
+            return ListFlowable([ListItem(Paragraph(t, styles["p"])) for t in c], bulletType="bullet", start="•",
+                                bulletFontName="Body", bulletFontSize=9, leftIndent=12)
+        if kind == "key":
+            cell = [Paragraph("In short", styles["h2"]), *(Paragraph(t, styles["p"]) for t in c)]
+            return Table([[cell]], colWidths=[width], style=[("BACKGROUND", (0, 0), (-1, -1), "#eef5fd"),
+                                                            ("BOX", (0, 0), (-1, -1), 0, "#eef5fd"),
+                                                            ("LEFTPADDING", (0, 0), (-1, -1), 10)])
+        return Paragraph(c, styles[kind])
+
+    def footer(canvas, doc):
+        canvas.setFont("Body", 7.5)
+        canvas.setFillColor("#666666")
+        canvas.drawRightString(A4[0] - 20 * mm, 11 * mm, f"Page {doc.page}")
+
+    buf = io.BytesIO()
+    title = html.unescape(next(c for k, c in blocks if k == "h1"))
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=18 * mm,
+                            bottomMargin=18 * mm, title=title)
+    doc.build([one(*b) for b in blocks], onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+def summary(r):
+    """The few numbers kept with a saved report, used on the home page and to compare reports."""
+    d, lab = r["data"], r["data"][r["quality"]].dropna()
+    links = [x["sensor"] for e in r["events"] for x in e["reasons"][:1]]
+    return dict(quality=str(r["quality"]), headline=headline(r), covers=span(d.index[0], d.index[-1]), results=r["labs"],
+                outside=r["bad"], outside_pct=100 * r["bad"] / r["labs"], average=float(lab.mean()),
+                lowest=float(lab.min()), highest=float(lab.max()), spread=float(lab.std()), periods=len(r["events"]),
+                low=r["low"], high=r["high"], limits_given=r["limits_given"],
+                main_link=str(max(set(links), key=links.count)) if links else None,
+                unusual_sensors=sorted({str(m["sensor"]) for m in r["moves"]}))
+
+
+def compare(a, b):
+    """Plain sentences on how report `b` differs from the earlier report `a`."""
+    if a["quality"] != b["quality"]:
+        return ["These reports measure different things, so their numbers cannot be compared."]
+    out = []
+    q = nice(a["quality"])
+    if not (a["limits_given"] and b["limits_given"]):
+        out.append("At least one report had no limits set, so the share outside the limits cannot be compared.")
+    elif (a["low"], a["high"]) != (b["low"], b["high"]):
+        out.append("The two reports used different limits, so the share outside the limits cannot be compared.")
+    else:
+        change = b["outside_pct"] - a["outside_pct"]
+        if abs(change) < 0.05:
+            out.append(f"The share outside the limits stayed at {b['outside_pct']:.1f}%.")
+        else:
+            out.append(f"The share outside the limits {'rose' if change > 0 else 'fell'} from {a['outside_pct']:.1f}% "
+                       f"to {b['outside_pct']:.1f}%. That is {'worse' if change > 0 else 'better'}.")
+    if num(a["average"]) == num(b["average"]):
+        out.append(f"Average {q} stayed at {num(b['average'])}.")
+    else:
+        out.append(f"Average {q} went from {num(a['average'])} to {num(b['average'])}.")
+    if abs(b["spread"] - a["spread"]) <= 0.05 * a["spread"]:
+        out.append("Results were about as steady as before.")
+    else:
+        out.append(f"Results were {'steadier' if b['spread'] < a['spread'] else 'less steady'}: the typical spread went from "
+                   f"{num(a['spread'])} to {num(b['spread'])}.")
+    if b["main_link"] and a["main_link"]:
+        same = a["main_link"] == b["main_link"]
+        out.append(f"The strongest link was with {nice(b['main_link'])}" + (" both times." if same else
+                   f", and with {nice(a['main_link'])} before."))
+    if min(a["results"], b["results"]) < 30:
+        out.append("One report has fewer than 30 results, so small differences may be chance.")
+    return out

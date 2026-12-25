@@ -161,7 +161,7 @@ def test_report_escapes_names_and_handles_messy_files():
     df.loc[5, "time"] = "not a time"
     df = pd.concat([df, df.iloc[[10]]])
     r = report.analyse(df, "quality", ["melt_temp", "<script>x</script> $a$"], "time", low=0.72)
-    page = report.render(r)
+    page = report.to_html(report.build(r))
     assert "<script>" not in page
     assert len(r["notes"]) == 3
 
@@ -179,4 +179,4 @@ def test_real_moulding_data_gives_a_useful_report():
     r = report.analyse(df, "part_weight", [c for c in df if c != "part_weight"], low=5.3, batches=True)
     assert len(df) == 1000 and r["labs"] == 739
     assert r["model"]["error"] < 0.75 * r["model"]["plain"]
-    assert "Sensors that behaved unusually</h2>" not in report.render(r)
+    assert "Sensors that behaved unusually</h2>" not in report.to_html(report.build(r))

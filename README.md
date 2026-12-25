@@ -59,7 +59,22 @@ Error is 51% lower than holding the last value. Its 90% interval was wider than 
 
 Upload a CSV or Excel file with one quality column and some sensor columns. The app writes a plain-language report with graphs: what happened, when, what was different at the time, and problems in the data. It trains a new model on that file, tests it on the last 30% of results, and says so when there are too few results or the sensors do not predict quality. Three examples are built in: 1,000 real moulding batches, the refinery column and the simulated line.
 
-The report describes what changed at the same time as quality. It does not prove a cause.
+The report describes what changed at the same time as quality. It does not prove a cause. It downloads as a PDF or a web page.
+
+## Accounts and access
+
+| | Visitor | User | Admin |
+|---|---|---|---|
+| Try the examples and make reports | Yes | Yes | Yes |
+| Save, open and compare reports | No | Own only | Everyone's |
+| Activity history | No | Own only | Everyone's |
+| Manage users and AI settings | No | No | Yes |
+
+- Access rules are enforced in the data layer (`store.py`), not only by hiding buttons, and are covered by tests.
+- Passwords are stored as salted scrypt hashes. Five wrong tries lock a name for five minutes. Blocking a user ends their session.
+- An admin opening another user's report is recorded in the history.
+- On first start, the app prints a setup code in the terminal, which is needed to create the admin account. To skip that step on a server, set `RPET_ADMIN_PASSWORD`.
+- Everything is stored in `data/app.db`, which is not encrypted, so anyone who can open that file on the computer can read the reports in it. A public server also needs HTTPS and permanent storage.
 
 ## How it works
 
@@ -77,7 +92,7 @@ sensors ──> soft sensor ──> IV now ± interval ──> advisor ──> d
 5. **Early warning** (`rpet_iv/early_warning.py`). Learns what each signal should read on a healthy line, then flags slow departures. Which signal departs names the likely fault.
 6. **Reasons** (`explain_change`). The model is linear, so each change in the estimate splits exactly into the signals behind it.
 7. **Report** (`rpet_iv/report.py`). Works on any plant table and produces one self-contained HTML file.
-8. **Dashboard** (`app.py`). Plain-language introduction, live plant with hidden faults, and all of the above.
+8. **App** (`app.py`, `views/`, `store.py`). Pages, accounts, saved reports and activity history.
 
 ## Run it
 
@@ -86,7 +101,7 @@ python -m venv .venv
 .venv\Scripts\activate            # Windows. On Mac or Linux: source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run app.py              # dashboard
-python -m pytest                  # 25 tests, under a minute
+python -m pytest                  # 33 tests, under a minute
 python scripts/run_fault_tests.py            # early-warning results
 python scripts/real_data_benchmark.py        # downloads the refinery data (300 KB)
 python scripts/run_experiments.py --quick    # two seeds each, a few minutes
