@@ -1,0 +1,235 @@
+{
+ "sensor_mean": {
+  "last_lab_value": 0.013421330154732533,
+  "ridge": 0.006032160598828206,
+  "ridge+lab": 0.005358100184030795,
+  "boosting": 0.007102183598356388,
+  "boosting+lab": 0.006904210609504996,
+  "physics_ridge": 0.006020885338794869,
+  "physics_ridge+lab": 0.005296703985262755,
+  "coverage_true": 0.9713657407407407,
+  "coverage_lab": 0.9044444444444444,
+  "half_width": 0.012713324892996392,
+  "recall_sensor": 0.710669278250202,
+  "false_alarm_sensor": 0.031492827483281804,
+  "recall_lab": 0.4203347818241438,
+  "false_alarm_lab": 0.10410119511193901
+ },
+ "sensor_sd": {
+  "last_lab_value": 0.001079673412891083,
+  "ridge": 0.0005952195037089574,
+  "ridge+lab": 0.0005841991707754748,
+  "boosting": 0.0004922813664981903,
+  "boosting+lab": 0.0005221345087301281,
+  "physics_ridge": 0.0005959950382309725,
+  "physics_ridge+lab": 0.0006486303023534769,
+  "coverage_true": 0.0308112586113727,
+  "coverage_lab": 0.06157511834257897,
+  "half_width": 0.001886341113574566,
+  "recall_sensor": 0.12063647696834214,
+  "false_alarm_sensor": 0.011598659207841252,
+  "recall_lab": 0.08846349493849465,
+  "false_alarm_lab": 0.02210793563604274
+ },
+ "chosen": {
+  "operator": "None",
+  "fixed": "(163, 277)",
+  "advisor": "0.009"
+ },
+ "policies": {
+  "operator": {
+   "kwh_per_kg": 0.386794854886982,
+   "off_spec_pct": 12.960317187156708,
+   "saving_pct": 0.0,
+   "saving_min": 0.0,
+   "saving_max": 0.0,
+   "seeds_with_less_off_spec": 0,
+   "dryer": 166.00859255805642,
+   "barrel": 283.0744501947871
+  },
+  "fixed": {
+   "kwh_per_kg": 0.38635197724203685,
+   "off_spec_pct": 11.347554768088903,
+   "saving_pct": 0.11475362192146066,
+   "saving_min": -0.019306173444877395,
+   "saving_max": 0.23984678202214615,
+   "seeds_with_less_off_spec": 5,
+   "dryer": 163.0,
+   "barrel": 277.0
+  },
+  "advisor": {
+   "kwh_per_kg": 0.386285193590547,
+   "off_spec_pct": 5.307819667526341,
+   "saving_pct": 0.13181680897127235,
+   "saving_min": -0.03386448551920829,
+   "saving_max": 0.3868164032057253,
+   "seeds_with_less_off_spec": 10,
+   "dryer": 165.4898611111111,
+   "barrel": 281.9920138888889
+  }
+ },
+ "frontier": [
+  {
+   "policy": "advisor",
+   "param": "0.003",
+   "kwh_per_kg": 0.3850266200531846,
+   "off_spec_pct": 18.42310167880434
+  },
+  {
+   "policy": "advisor",
+   "param": "0.006",
+   "kwh_per_kg": 0.3856509568527735,
+   "off_spec_pct": 9.645285371070495
+  },
+  {
+   "policy": "advisor",
+   "param": "0.009",
+   "kwh_per_kg": 0.386285193590547,
+   "off_spec_pct": 5.307819667526341
+  },
+  {
+   "policy": "advisor",
+   "param": "0.012",
+   "kwh_per_kg": 0.3868945500238084,
+   "off_spec_pct": 3.1366887394527256
+  },
+  {
+   "policy": "advisor",
+   "param": "0.015",
+   "kwh_per_kg": 0.38748424541039694,
+   "off_spec_pct": 1.9028732985280459
+  },
+  {
+   "policy": "advisor",
+   "param": "0.018",
+   "kwh_per_kg": 0.38804298270483445,
+   "off_spec_pct": 1.2197000412630674
+  },
+  {
+   "policy": "fixed",
+   "param": "(160, 274)",
+   "kwh_per_kg": 0.3845535474019751,
+   "off_spec_pct": 25.01691155884307
+  },
+  {
+   "policy": "fixed",
+   "param": "(160, 277)",
+   "kwh_per_kg": 0.38417051620444426,
+   "off_spec_pct": 30.02049338704358
+  },
+  {
+   "policy": "fixed",
+   "param": "(160, 280)",
+   "kwh_per_kg": 0.38379346327593983,
+   "off_spec_pct": 37.397282391515546
+  },
+  {
+   "policy": "fixed",
+   "param": "(160, 283)",
+   "kwh_per_kg": 0.38340484677875986,
+   "off_spec_pct": 47.572771310111186
+  },
+  {
+   "policy": "fixed",
+   "param": "(163, 274)",
+   "kwh_per_kg": 0.3868129110971214,
+   "off_spec_pct": 7.464984750507142
+  },
+  {
+   "policy": "fixed",
+   "param": "(163, 277)",
+   "kwh_per_kg": 0.38635197724203685,
+   "off_spec_pct": 11.347554768088905
+  },
+  {
+   "policy": "fixed",
+   "param": "(163, 280)",
+   "kwh_per_kg": 0.38589587139302056,
+   "off_spec_pct": 16.662347215625577
+  },
+  {
+   "policy": "fixed",
+   "param": "(163, 283)",
+   "kwh_per_kg": 0.3854265463975628,
+   "off_spec_pct": 24.28724687168809
+  },
+  {
+   "policy": "fixed",
+   "param": "(166, 274)",
+   "kwh_per_kg": 0.3885691549547248,
+   "off_spec_pct": 2.0475191148793868
+  },
+  {
+   "policy": "fixed",
+   "param": "(166, 277)",
+   "kwh_per_kg": 0.3880490468145969,
+   "off_spec_pct": 2.944780254875706
+  },
+  {
+   "policy": "fixed",
+   "param": "(166, 280)",
+   "kwh_per_kg": 0.3875328669277172,
+   "off_spec_pct": 4.999002861030099
+  },
+  {
+   "policy": "fixed",
+   "param": "(166, 283)",
+   "kwh_per_kg": 0.3870021842048605,
+   "off_spec_pct": 9.80687258460709
+  },
+  {
+   "policy": "fixed",
+   "param": "(169, 274)",
+   "kwh_per_kg": 0.38990064211070674,
+   "off_spec_pct": 0.557707522883875
+  },
+  {
+   "policy": "fixed",
+   "param": "(169, 277)",
+   "kwh_per_kg": 0.38933730592298443,
+   "off_spec_pct": 1.007655868573868
+  },
+  {
+   "policy": "fixed",
+   "param": "(169, 280)",
+   "kwh_per_kg": 0.3887772267799515,
+   "off_spec_pct": 1.7868418348737571
+  },
+  {
+   "policy": "fixed",
+   "param": "(169, 283)",
+   "kwh_per_kg": 0.38820169310822994,
+   "off_spec_pct": 3.3999289089456837
+  },
+  {
+   "policy": "fixed",
+   "param": "(172, 274)",
+   "kwh_per_kg": 0.3908920689154337,
+   "off_spec_pct": 0.0
+  },
+  {
+   "policy": "fixed",
+   "param": "(172, 277)",
+   "kwh_per_kg": 0.39029834715384304,
+   "off_spec_pct": 0.310525430995026
+  },
+  {
+   "policy": "fixed",
+   "param": "(172, 280)",
+   "kwh_per_kg": 0.38970740376714785,
+   "off_spec_pct": 0.7629179622110245
+  },
+  {
+   "policy": "fixed",
+   "param": "(172, 283)",
+   "kwh_per_kg": 0.3891003300416484,
+   "off_spec_pct": 1.8200705893907116
+  },
+  {
+   "policy": "operator",
+   "param": "None",
+   "kwh_per_kg": 0.386794854886982,
+   "off_spec_pct": 12.960317187156708
+  }
+ ]
+}

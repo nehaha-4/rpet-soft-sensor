@@ -1,0 +1,50 @@
+{
+ "learned": {
+  "headroom": 1.6,
+  "false_alarms_per_30_days": 0.08333333333333333,
+  "faults": {
+   "filter": {
+    "runs": 30,
+    "warned_before_failure": 30,
+    "median_lead_h": 11.916666666666666,
+    "first_alarm_named_right_cause": 30
+   },
+   "heater": {
+    "runs": 30,
+    "warned_before_failure": 30,
+    "median_lead_h": 15.0,
+    "first_alarm_named_right_cause": 30
+   },
+   "thermocouple": {
+    "runs": 29,
+    "warned_before_failure": 28,
+    "median_lead_h": 4.916666666666667,
+    "first_alarm_named_right_cause": 29
+   }
+  }
+ },
+ "fixed_limits": {
+  "headroom": -0.05,
+  "false_alarms_per_30_days": 0.4166666666666667,
+  "faults": {
+   "filter": {
+    "runs": 30,
+    "warned_before_failure": 30,
+    "median_lead_h": 2.9166666666666665,
+    "first_alarm_named_right_cause": 30
+   },
+   "heater": {
+    "runs": 30,
+    "warned_before_failure": 30,
+    "median_lead_h": 13.708333333333334,
+    "first_alarm_named_right_cause": 30
+   },
+   "thermocouple": {
+    "runs": 29,
+    "warned_before_failure": 11,
+    "median_lead_h": 0.0,
+    "first_alarm_named_right_cause": 28
+   }
+  }
+ }
+}

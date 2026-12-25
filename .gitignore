@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+.pytest_cache/
+*.pyc
+data/
+results/quick/
+docs/INTERVIEW_NOTES.md

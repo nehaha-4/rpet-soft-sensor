@@ -1,0 +1,17 @@
+{
+ "rows": 2394,
+ "test_rows": 894,
+ "labels_used": 150,
+ "chosen": {
+  "features": "long history",
+  "model": "ridge",
+  "update_weight": 0.8
+ },
+ "validation_rmse": 0.061767655499645205,
+ "rmse_training_mean": 0.1883070272397156,
+ "rmse_hold_last": 0.1652454673744108,
+ "rmse_model_only": 0.12654680108692565,
+ "rmse_with_update": 0.08030909853784139,
+ "coverage_90": 0.9474272930648769,
+ "half_width": 0.1607422870932817
+}
