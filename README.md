@@ -2,6 +2,8 @@
 
 A machine-learning system for a recycled PET (rPET) extrusion line. It estimates resin quality every five minutes, between lab tests that arrive hours apart, warns of equipment faults hours ahead, and recommends dryer and extruder temperatures that keep the resin in spec.
 
+**[Open the live demo](https://rpet-soft-sensor-gtp2vva8tu6xl9hnsmzlm2.streamlit.app)** and choose "Look around without an account". It may take a minute to wake up if nobody has used it recently.
+
 > **The rPET data is simulated.** I wrote the plant simulator. Its constants, the 0.72 dL/g quality limit and the "operator" behaviour are my assumptions, not measurements from any company or real line. This is a personal project and is not affiliated with any company. The soft-sensor method is also tested on real refinery data, below.
 
 ## The problem
