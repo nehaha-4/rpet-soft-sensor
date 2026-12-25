@@ -5,3 +5,4 @@ __pycache__/
 data/
 results/quick/
 docs/INTERVIEW_NOTES.md
+.streamlit/secrets.toml
