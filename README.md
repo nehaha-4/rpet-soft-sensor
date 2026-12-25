@@ -53,6 +53,14 @@ The learned model raised 1 false alarm in 12 healthy months, against 5 for fixed
 
 Error is 51% lower than holding the last value. Its 90% interval was wider than needed and covered 95% of the samples. This shows the method works on real plant data. It does not validate the rPET results.
 
+**More real data.** In a public PLA extrusion trial, chain length fell when the machine ran slower and when the barrel was hotter. The simulator uses the same rule. PLA is a different plastic, so this supports the rule and not its exact numbers. [How the simulator compares with published values](docs/REAL_VALUES.md) lists what is sourced and what is assumed.
+
+## Report on any plant data
+
+Upload a CSV or Excel file with one quality column and some sensor columns. The app writes a plain-language report with graphs: what happened, when, what was different at the time, and problems in the data. It trains a new model on that file, tests it on the last 30% of results, and says so when there are too few results or the sensors do not predict quality. Three examples are built in: 1,000 real moulding batches, the refinery column and the simulated line.
+
+The report describes what changed at the same time as quality. It does not prove a cause.
+
 ## How it works
 
 ```
@@ -68,7 +76,8 @@ sensors ──> soft sensor ──> IV now ± interval ──> advisor ──> d
 
 5. **Early warning** (`rpet_iv/early_warning.py`). Learns what each signal should read on a healthy line, then flags slow departures. Which signal departs names the likely fault.
 6. **Reasons** (`explain_change`). The model is linear, so each change in the estimate splits exactly into the signals behind it.
-7. **Dashboard** (`app.py`). Live plant with hidden faults, soft sensor, policy comparison and test results.
+7. **Report** (`rpet_iv/report.py`). Works on any plant table and produces one self-contained HTML file.
+8. **Dashboard** (`app.py`). Plain-language introduction, live plant with hidden faults, and all of the above.
 
 ## Run it
 
@@ -77,7 +86,7 @@ python -m venv .venv
 .venv\Scripts\activate            # Windows. On Mac or Linux: source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run app.py              # dashboard
-python -m pytest                  # 18 tests, under a minute
+python -m pytest                  # 25 tests, under a minute
 python scripts/run_fault_tests.py            # early-warning results
 python scripts/real_data_benchmark.py        # downloads the refinery data (300 KB)
 python scripts/run_experiments.py --quick    # two seeds each, a few minutes
@@ -98,6 +107,8 @@ python scripts/run_experiments.py            # sensor and advisor results, 10 mi
 - A sudden bad feed lot can still go off-spec before the settings take effect.
 
 ## Data and background reading
+
+The two public plastics datasets are in [`datasets/`](datasets/README.md), with credits. Both are CC BY 4.0.
 
 - Fortuna, Graziani and Xibilia, "Soft sensors for product quality monitoring in debutanizer distillation columns", *Control Engineering Practice* 13 (2005) 499–508. Source of the refinery data, downloaded from [this public copy](https://github.com/mimikousi/sample_data). The original file is not stored here, only the scaled test results in `results/real_data_trace.csv`.
 - Cusano et al., [Rheology of Recycled PET](https://pmc.ncbi.nlm.nih.gov/articles/PMC10179504/), *Materials* 2023. Mark-Houwink relation, melt viscosity scaling with molar mass to the power 3.4, and the effect of moisture.

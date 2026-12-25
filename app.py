@@ -8,8 +8,9 @@ import pandas as pd
 import streamlit as st
 
 from rpet_iv.advisor import ResponseModels, advisor_policy
+from rpet_iv import public_data, report
 from rpet_iv.early_warning import CHANNELS, EarlyWarning
-from rpet_iv.simulator import (PER_HOUR, SPEC_MIN_IV, Fault, after_warmup, fixed_policy, operator_policy,
+from rpet_iv.simulator import (PER_HOUR, SPEC_MIN_IV, TRUTH, Fault, after_warmup, fixed_policy, operator_policy,
                                simulate)
 from rpet_iv.soft_sensor import SoftSensor, conformal_offsets, explain_change
 
@@ -113,11 +114,45 @@ def lines(df, series, title, spec=False, band=None):
     return alt.layer(*layers).properties(height=330)
 
 
-st.title("rPET soft sensor, early warning and setpoint advisor")
-st.caption("All plant data here is simulated, except the refinery test on the last tab. The plant model, its constants and the 0.72 dL/g limit are assumptions, "
-           "not measurements from any real line.")
+st.title("Recycled plastic quality monitor")
+st.caption("The recycled plastic line is simulated, and its 0.72 limit is an assumption. Real data is labelled where it is used.")
 
-plant, live, compare, evidence = st.tabs(["Live plant", "Soft sensor", "Setpoint advisor", "Test results"])
+start, plant, live, compare, own, evidence = st.tabs(
+    ["Start here", "Live plant", "Quality estimate", "Best settings", "Report on your data", "Test results"])
+
+with start:
+    left, right = st.columns(2, gap="large")
+    left.subheader("The problem")
+    left.markdown("""
+A factory melts used drink bottles and turns them into new plastic. Good plastic is made of **long chains** of
+molecules. Water and too much heat cut the chains, and then new bottles crack.
+
+The factory measures chain length with a lab test called **IV** (intrinsic viscosity). Higher is stronger.
+In this project, anything under **0.72** is a reject.
+
+The lab tests only **once every 4 hours**, and the answer takes 90 minutes. A lot of bad plastic can be made in between.
+""")
+    right.subheader("What this project does")
+    right.markdown("""
+It is like cooking soup. You taste it now and then, but you can also watch the steam and the bubbles.
+
+1. **Estimates quality every 5 minutes** from pressure, temperature and motor effort, without waiting for the lab.
+2. **Warns early** when a machine part starts to fail.
+3. **Suggests settings** that keep quality up without extra energy.
+4. **Writes a report** on any plant data file you give it.
+""")
+    st.subheader("Try it in this order")
+    st.markdown("""
+- **Live plant:** press Start. A hidden fault begins 4 hours in. Watch for the warning.
+- **Quality estimate:** compare the blue line (the estimate) with the green line (the truth). The orange steps are what the lab knew.
+- **Best settings:** compare the adviser with how operators would run the line.
+- **Report on your data:** use a real example or upload your own file.
+""")
+    with st.expander("Where does the data come from?"):
+        st.markdown("The recycled plastic line is a **simulation**: a small program that copies how such a line behaves. "
+                    "No company data is used. The table below compares its numbers with published ones.")
+        st.markdown((RESULTS.parent / "docs" / "REAL_VALUES.md").read_text(encoding="utf-8").split("\n", 2)[2])
+
 
 
 def move_live():
@@ -179,8 +214,8 @@ with plant:
 with live:
     c1, c2 = st.columns([1, 3])
     seed = c1.number_input("Feed scenario", 1, 9999, 42, help="Each number is a different run of feed lots and weather.")
-    c1.write("The lab measures intrinsic viscosity (IV) every 4 hours and reports 90 minutes later. "
-             "The soft sensor estimates it every 5 minutes from pressure, torque and temperatures.")
+    c1.write("The lab measures quality (IV) every 4 hours and reports 90 minutes later. "
+             "The soft sensor is a model that estimates it every 5 minutes from pressure, motor effort and temperatures.")
     df = run("operator", 10, int(seed))
     half = models()[2]
     now = df.iloc[-1]
@@ -202,8 +237,78 @@ with live:
                           ("dryer_temp", "Dryer temperature, °C")]:
             st.altair_chart(lines(df, {col: (name, BLUE)}, name).properties(height=170), width="stretch")
 
+EXAMPLES = {"Upload my own file": None, "Real plastic moulding": "moulding", "Real refinery column": "refinery",
+            "Simulated plastic line": "simulated"}
+
+
+ABOUT = {
+    "moulding": "1,000 real batches of moulded polypropylene parts. A light part means the mould did not fill. Batches with "
+                "no usable parts have no weight. The researchers changed the settings on purpose. The 5.3 g limit is only an "
+                "example. Pérez-González et al. 2026, CC BY 4.0.",
+    "refinery": "Measured on a real refinery column. The aim is to keep butane low. All values are scaled 0 to 1, and the 0.6 "
+                "limit is only an example. Fortuna et al. 2005.",
+    "simulated": "Made by this project's simulator, with a filter that starts clogging on day 13."}
+LOW, HIGH = {"simulated": 0.72, "moulding": 5.3}, {"refinery": 0.6}
+
+
+@st.cache_data(show_spinner="Loading the example...")
+def example(kind):
+    if kind in ("refinery", "moulding"):
+        return getattr(public_data, kind)()
+    df = after_warmup(simulate(20, 33, faults=(Fault("filter", 300, 24),)))
+    df.index = pd.date_range("2026-01-05", periods=len(df), freq="5min", name="time")
+    return df.drop(columns=[*TRUTH, "last_lab_reported", "kwh_per_kg", "screen_hours"]).reset_index()
+
+
+with own:
+    st.write("Give it a table of plant readings. It draws the graphs and explains what happened, when, "
+             "and what changed at the same time.")
+    source = st.radio("Data", list(EXAMPLES), index=1, horizontal=True)
+    kind, table, name = EXAMPLES[source], None, source
+    try:
+        if kind:
+            table = example(kind)
+            st.caption(ABOUT[kind])
+        else:
+            st.caption("CSV or Excel, one row per time. It needs one quality column (blanks are fine) and at least one "
+                       "sensor column. Leave out any sensor that is really another quality result. The file is not saved.")
+            up = st.file_uploader("Plant data file", type=["csv", "xlsx"])
+            if up:
+                table, name = report.read_table(up, up.name), up.name
+        if table is not None:
+            columns = list(table.columns)
+            guess = report.guess_time(table)
+            numbers = [c for c in columns if c != guess and pd.to_numeric(table[c], errors="coerce").notna().any()]
+            if not numbers:
+                raise report.DataProblem("No column in this file contains numbers.")
+            key = f"{source}-{name}"
+            words = ("lab", "quality", "butane", "weight", "iv", "viscosity")
+            q0 = next((i for w in words for i, c in enumerate(numbers) if w in str(c).lower().split("_")), 0)
+            c1, c2, c3, c4 = st.columns(4)
+            time = c1.selectbox("Time column", [None, *columns], index=0 if guess is None else columns.index(guess) + 1,
+                                format_func=lambda c: "None, use row numbers" if c is None else str(c), key=key + "t")
+            quality = c2.selectbox("Quality column", numbers, index=q0, key=key + "q")
+            low = c3.number_input("Lowest acceptable quality", value=LOW.get(kind),
+                                  format="%.4g", placeholder="No limit", key=key + "l")
+            high = c4.number_input("Highest acceptable quality", value=HIGH.get(kind),
+                                   format="%.4g", placeholder="No limit", key=key + "h")
+            choices = [c for c in numbers if c not in (quality, time)]
+            sensors = st.multiselect("Sensor columns", choices, default=choices, key=key + "s" + str(quality))
+            batches = st.checkbox("Each row is a separate batch, not the next moment in time", kind == "moulding", key=key + "b")
+            with st.spinner("Writing the report..."):
+                page = report.render(report.analyse(table, quality, sensors, time, low, high, batches),
+                                     title="Plant data report", source=f"Source: {name}.")
+            st.download_button("Download the report", page, "plant-report.html", "text/html", type="primary")
+            st.caption("Open the downloaded file in a browser. To make a PDF, print it and choose Save as PDF.")
+            st.iframe(page, height=1400)
+    except report.DataProblem as problem:
+        st.error(str(problem))
+    except OSError as problem:
+        st.error(f"The example data could not be downloaded: {problem}")
+
 with compare:
-    st.write("The three policies below run on exactly the same feed lots, weather and sensor noise.")
+    st.write("Three ways of running the line, on exactly the same incoming plastic and weather. "
+             "The adviser changes the dryer and barrel temperatures every 30 minutes. Off-spec means rejected plastic.")
     c1, c2, c3, c4 = st.columns(4)
     seed2 = c1.number_input("Feed scenario ", 1, 9999, 77)
     margin = c2.select_slider("Advisor safety margin, dL/g", [0.003, 0.006, 0.009, 0.012, 0.015, 0.018], 0.012)
@@ -237,12 +342,12 @@ with evidence:
         names = {"last_lab_value": "Hold last lab value", "boosting+lab": "Gradient boosting + lab update",
                  "ridge+lab": "Ridge + lab update", "physics_ridge+lab": "Physics-shaped ridge + lab update"}
         t = pd.DataFrame({"model": list(names.values()), "rmse": [res["sensor_mean"][k] for k in names]})
-        st.subheader("Estimation error against true IV")
+        st.subheader("How far off is the estimate? Shorter is better")
         base = alt.Chart(t).encode(y=alt.Y("model:N", sort="x", title=None, axis=alt.Axis(labelLimit=300)),
                                    x=alt.X("rmse:Q", title="RMSE, dL/g (lower is better)"))
         st.altair_chart(base.mark_bar(color=BLUE, size=13) + base.mark_text(align="left", dx=5).encode(
             text=alt.Text("rmse:Q", format=".4f")), width="stretch")
-        st.subheader("Energy against off-spec product, ten unseen 30-day scenarios")
+        st.subheader("Energy used and plastic rejected, ten new 30-day runs")
         f = pd.DataFrame(res["frontier"])
         f["policy"] = f["policy"].map({"operator": "Operator habits", "fixed": "Fixed setpoint", "advisor": "Advisor"})
         st.altair_chart(alt.Chart(f).mark_circle(size=110, opacity=1).encode(
@@ -281,3 +386,15 @@ with evidence:
             tooltip=["series", "row", alt.Tooltip("value:Q", format=".3f")]).properties(height=320), width="stretch")
         st.caption("Debutanizer column benchmark, Fortuna et al. 2005: measurements from a real refinery column. "
                    "This tests the method, not the rPET model itself.")
+        st.subheader("Does real plastic behave the way the simulation assumes?")
+        pla = public_data.pla_speed_trial()
+        pla["Barrel"] = pla["barrel"].map(lambda t: f"{t:.0f} °C barrel")
+        st.altair_chart(alt.Chart(pla).mark_circle(size=90, opacity=1).encode(
+            x=alt.X("feed_rate:Q", title="Machine speed, grams per hour", scale=alt.Scale(zero=False)),
+            y=alt.Y("molar_mass:Q", title="Chain length (molar mass, kg/mol)", scale=alt.Scale(zero=False)),
+            color=alt.Color("Barrel:N", title=None, legend=alt.Legend(orient="top"),
+                            scale=alt.Scale(domain=["276 °C barrel", "281 °C barrel"], range=[BLUE, ORANGE])),
+            tooltip=["Barrel", "feed_rate", alt.Tooltip("molar_mass:Q", format=".1f")]).properties(height=320), width="stretch")
+        st.caption("Real lab results from one extrusion trial of PLA, a different plastic (McMorrow et al. 2023, CC BY 4.0). "
+                   "Slower running means more time in the heat, and the chains came out shorter. The hotter barrel also gave "
+                   "shorter chains. The simulator uses the same rule. This supports the rule, not its exact numbers.")

@@ -11,10 +11,8 @@ the training period.
 
     python scripts/real_data_benchmark.py
 """
-import hashlib
 import json
 import sys
-import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -26,25 +24,11 @@ from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from rpet_iv.public_data import refinery  # noqa: E402
 from rpet_iv.soft_sensor import bias_update, conformal_offsets  # noqa: E402
 
-URL = ("https://raw.githubusercontent.com/mimikousi/sample_data/"
-       "4b6c95896f32f44f01bc1425d5a2595beb1e55eb/debutanizer/debutanizer_data.txt")
-SHA256 = "03ce599a6bac1239558cb475f6e81a26e431981ac7ece3c1825c7bdaf53471d8"
 DELAY, EVERY, TRAIN_END, FIT_END = 8, 10, 1500, 1125
 WINDOWS = {"now": [1], "short history": [1, 6, 12], "long history": [1, 6, 12, 24, 48]}
-
-
-def load():
-    path = ROOT / "data" / "debutanizer_data.txt"
-    if not path.exists():
-        path.parent.mkdir(exist_ok=True)
-        path.write_bytes(urllib.request.urlopen(URL, timeout=60).read())
-    if hashlib.sha256(path.read_bytes()).hexdigest() != SHA256:
-        raise SystemExit("The data file does not match the expected version.")
-    a = np.loadtxt(path, skiprows=5)
-    return pd.DataFrame(a, columns=["top_temp", "top_pressure", "reflux", "flow_next", "tray6_temp",
-                                    "bottom_temp_a", "bottom_temp_b", "butane"])
 
 
 def features(df, windows):
@@ -64,7 +48,7 @@ def rmse(a, b):
 
 
 def main():
-    df = load()
+    df = refinery()
     y = df["butane"].to_numpy()
     n = len(y)
     row = np.arange(n)
